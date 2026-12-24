@@ -260,35 +260,37 @@ describe('promptPanel', () => {
     it('keeps the library order whatever is ticked', () => {
       renderPanel({ presets, activePrompts: ['terse'] });
 
-      const badges = screen.getAllByRole('button', { name: /English|Terse/u });
+      const ticks = screen.getAllByRole('checkbox');
 
-      expect(badges.map((badge) => badge.textContent)).toStrictEqual([
-        'English',
-        'Terse',
+      expect(ticks.map((tick) => tick.getAttribute('aria-label'))).toStrictEqual([
+        'Use English',
+        'Use Terse',
       ]);
     });
 
-    it('moves a preset by dragging the badge itself, without opening its editor', async () => {
+    it('moves a preset by dragging the badge itself, without ticking it or opening its editor', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 
       try {
         const { props } = renderPanel({ presets });
-        const name = screen.getByRole('button', { name: 'English' });
-        const english = name.parentElement!;
-        const terse = screen.getByRole('button', { name: 'Terse' }).parentElement!;
+        const english = screen.getByRole('button', {
+          name: 'Edit English',
+        }).parentElement!;
+        const terse = screen.getByRole('button', { name: 'Edit Terse' }).parentElement!;
         placeAt(english.parentElement!, 0, 500);
         placeAt(english, 0, 60);
         placeAt(terse, 70, 60);
 
         await user.pointer([
-          { keys: '[MouseLeft>]', target: name, coords: { clientX: 30, clientY: 12 } },
+          { keys: '[MouseLeft>]', target: english, coords: { clientX: 30, clientY: 12 } },
           { coords: { clientX: 60, clientY: 12 } },
           { coords: { clientX: 100, clientY: 12 } },
           { keys: '[/MouseLeft]' },
         ]);
 
         expect(props.onMovePreset).toHaveBeenCalledWith('english', 'terse');
+        expect(props.onTogglePreset).not.toHaveBeenCalled();
         expect(screen.queryByLabelText('Text')).not.toBeInTheDocument();
       } finally {
         // dnd-kit delays removing its document click blocker after a drag ends.
@@ -308,11 +310,43 @@ describe('promptPanel', () => {
       expect(props.onTogglePreset).toHaveBeenCalledWith('english');
     });
 
+    it('ticks a preset from its name, without opening its editor', async () => {
+      const user = userEvent.setup();
+      const { props } = renderPanel({ presets });
+
+      await user.click(screen.getByTitle('English'));
+
+      expect(props.onTogglePreset).toHaveBeenCalledTimes(1);
+      expect(props.onTogglePreset).toHaveBeenCalledWith('english');
+      expect(screen.queryByLabelText('Text')).not.toBeInTheDocument();
+    });
+
+    it('sends an immediate preset from its name', async () => {
+      const user = userEvent.setup();
+      const { props } = renderPanel({ presets: [preset({ sendImmediately: true })] });
+
+      await user.click(screen.getByTitle('English'));
+
+      expect(props.onTogglePreset).toHaveBeenCalledTimes(1);
+      expect(props.onTogglePreset).toHaveBeenCalledWith('english');
+      expect(screen.queryByLabelText('Text')).not.toBeInTheDocument();
+    });
+
+    it('opens the editor from the settings button, without ticking the preset', async () => {
+      const user = userEvent.setup();
+      const { props } = renderPanel({ presets });
+
+      await user.click(screen.getByRole('button', { name: 'Edit English' }));
+
+      expect(screen.getByLabelText('Text')).toBeInTheDocument();
+      expect(props.onTogglePreset).not.toHaveBeenCalled();
+    });
+
     it('edits a preset in place, from the badge itself', async () => {
       const user = userEvent.setup();
       const { props } = renderPanel({ presets });
 
-      await user.click(screen.getByRole('button', { name: 'English' }));
+      await user.click(screen.getByRole('button', { name: 'Edit English' }));
       await user.clear(screen.getByLabelText('Text'));
       await user.type(screen.getByLabelText('Text'), 'Answer in French.');
 
@@ -336,7 +370,7 @@ describe('promptPanel', () => {
       const user = userEvent.setup();
       const { props } = renderPanel({ presets });
 
-      await user.click(screen.getByRole('button', { name: 'English' }));
+      await user.click(screen.getByRole('button', { name: 'Edit English' }));
       await user.click(screen.getByRole('combobox'));
       await user.click(screen.getByRole('option', { name: 'Before the prompt' }));
 
@@ -352,7 +386,7 @@ describe('promptPanel', () => {
       const user = userEvent.setup();
       const { props } = renderPanel({ presets });
 
-      await user.click(screen.getByRole('button', { name: 'English' }));
+      await user.click(screen.getByRole('button', { name: 'Edit English' }));
       await user.click(screen.getByRole('switch', { name: 'Send immediately' }));
 
       for (const name of [
@@ -397,7 +431,7 @@ describe('promptPanel', () => {
       const user = userEvent.setup();
       const { props } = renderPanel({ presets });
 
-      await user.click(screen.getByRole('button', { name: 'English' }));
+      await user.click(screen.getByRole('button', { name: 'Edit English' }));
       await user.click(screen.getByRole('switch', { name: 'Use once per chat' }));
 
       await waitFor(() => {
@@ -412,7 +446,7 @@ describe('promptPanel', () => {
       const user = userEvent.setup();
       const { props } = renderPanel({ presets });
 
-      await user.click(screen.getByRole('button', { name: 'English' }));
+      await user.click(screen.getByRole('button', { name: 'Edit English' }));
       await user.click(screen.getByRole('switch', { name: 'Untick on New Chat' }));
 
       await waitFor(() => {
@@ -427,7 +461,7 @@ describe('promptPanel', () => {
       const user = userEvent.setup();
       const { props } = renderPanel({ presets });
 
-      await user.click(screen.getByRole('button', { name: 'English' }));
+      await user.click(screen.getByRole('button', { name: 'Edit English' }));
       await user.click(screen.getByRole('switch', { name: 'Override other prompts' }));
 
       await waitFor(() => {
@@ -453,8 +487,8 @@ describe('promptPanel', () => {
         activePrompts: ['terse', 'english'],
       });
 
-      const english = screen.getByRole('button', { name: 'English' }).parentElement!;
-      const terse = screen.getByRole('button', { name: 'Terse' }).parentElement!;
+      const english = screen.getByRole('button', { name: 'Edit English' }).parentElement!;
+      const terse = screen.getByRole('button', { name: 'Edit Terse' }).parentElement!;
       expect(english).toHaveClass('opacity-50');
       expect(terse).not.toHaveClass('opacity-50');
 
@@ -472,7 +506,7 @@ describe('promptPanel', () => {
       });
 
       expect(
-        screen.getByRole('button', { name: 'English' }).parentElement,
+        screen.getByRole('button', { name: 'Edit English' }).parentElement,
       ).not.toHaveClass('opacity-50');
     });
 
@@ -485,7 +519,9 @@ describe('promptPanel', () => {
       });
 
       expect(screen.getByRole('checkbox', { name: 'Use English' })).toBeChecked();
-      expect(screen.getByRole('button', { name: 'English' })).toHaveClass('opacity-50');
+      expect(
+        within(screen.getByTitle(/^English was sent/u)).getByText('English'),
+      ).toHaveClass('opacity-50');
 
       await user.click(screen.getByRole('button', { name: 'Send English again' }));
 
@@ -515,7 +551,7 @@ describe('promptPanel', () => {
       });
 
       expect(
-        screen.getByRole('button', { name: 'English' }).parentElement,
+        screen.getByRole('button', { name: 'Edit English' }).parentElement,
       ).not.toHaveClass('opacity-50');
     });
 
@@ -523,7 +559,7 @@ describe('promptPanel', () => {
       const user = userEvent.setup();
       const { props } = renderPanel({ presets });
 
-      await user.click(screen.getByRole('button', { name: 'English' }));
+      await user.click(screen.getByRole('button', { name: 'Edit English' }));
       await user.type(screen.getByLabelText('Name'), '!');
       await user.keyboard('{Escape}');
 

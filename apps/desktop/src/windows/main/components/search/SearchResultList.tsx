@@ -18,7 +18,7 @@ interface SearchResultListProps {
   saving: boolean;
   onHover: (index: number) => void;
   onOpen: (conversations: readonly SearchConversation[]) => void;
-  onFavorite: (entry: SearchEntry) => void;
+  onBookmark: (entry: SearchEntry) => void;
   onEdit: (entry: SearchEntry) => void;
   onDelete: (entry: SearchEntry) => void;
 }
@@ -34,7 +34,7 @@ export function SearchResultList({
   saving,
   onHover,
   onOpen,
-  onFavorite,
+  onBookmark,
   onEdit,
   onDelete,
 }: SearchResultListProps) {
@@ -79,7 +79,7 @@ export function SearchResultList({
               saving={saving}
               onHover={() => onHover(row.index)}
               onOpen={onOpen}
-              onFavorite={onFavorite}
+              onBookmark={onBookmark}
               onEdit={onEdit}
               onDelete={onDelete}
             />

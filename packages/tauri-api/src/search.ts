@@ -18,7 +18,7 @@ export interface SearchEntry {
   /** A page title captured on one of the chat's conversations, or empty. */
   title: string;
   customTitle?: boolean;
-  favorite?: boolean;
+  bookmarked?: boolean;
   /** The first prompt sent in the chat. */
   prompt: string;
   /** A later prompt that matches the search better than the first one. */
@@ -57,18 +57,18 @@ export async function searchUpdateConversation(
 export async function searchPrompts(
   query: string,
   all = false,
-  favorites = false,
+  bookmarks = false,
 ): Promise<SearchEntry[]> {
-  return invoke<SearchEntry[]>('search_prompts', { query, all, favorites });
+  return invoke<SearchEntry[]>('search_prompts', { query, all, bookmarks });
 }
 
-/** Changes a chat's saved title or favorite status. */
+/** Changes a chat's saved title or bookmark. */
 export async function searchUpdateChat(
   id: number,
   title?: string,
-  favorite?: boolean,
+  bookmarked?: boolean,
 ): Promise<void> {
-  return invoke<void>('search_update_chat', { id, title, favorite });
+  return invoke<void>('search_update_chat', { id, title, bookmarked });
 }
 
 /** Deletes all locally saved prompts and metadata belonging to a chat. */

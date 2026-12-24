@@ -31,7 +31,7 @@ const searchAddConversation =
 const searchUpdateConversation =
   vi.fn<(id: number, title: string, url: string) => Promise<void>>();
 const searchPrompts =
-  vi.fn<(query: string, all: boolean, favorites: boolean) => Promise<SearchEntry[]>>();
+  vi.fn<(query: string, all: boolean, bookmarks: boolean) => Promise<SearchEntry[]>>();
 const searchDeleteChat = vi.fn<(id: number) => Promise<void>>();
 const settingsListeners = new Set<(settings: AppSettings) => void>();
 const guestListeners = new Set<(event: GuestMessageEvent) => void>();
@@ -55,8 +55,8 @@ vi.mock('@internal/tauri-api', () => ({
         searchAddConversation(promptId, websiteId),
       searchUpdateConversation: async (id: number, title: string, url: string) =>
         searchUpdateConversation(id, title, url),
-      searchPrompts: async (query: string, all: boolean, favorites: boolean) =>
-        searchPrompts(query, all, favorites),
+      searchPrompts: async (query: string, all: boolean, bookmarks: boolean) =>
+        searchPrompts(query, all, bookmarks),
       searchDeleteChat: async (id: number) => searchDeleteChat(id),
     },
     events: {
@@ -953,6 +953,42 @@ describe('main window', () => {
     await waitFor(() => expect(searchPrompts).toHaveBeenCalledWith('', false, false));
     await user.click(screen.getByRole('button', { name: 'Show all history' }));
     await waitFor(() => expect(searchPrompts).toHaveBeenCalledWith('', true, false));
+  });
+
+  it('shows only bookmarked chats and says when there are none', async () => {
+    mockSearchListSize();
+    const user = userEvent.setup();
+    searchPrompts.mockImplementation(async (_query, _all, bookmarks) =>
+      bookmarks
+        ? [
+            {
+              id: 12,
+              title: 'Saved chat',
+              bookmarked: true,
+              prompt: 'A saved prompt',
+              updatedAt: '',
+              conversations: [],
+            },
+          ]
+        : [],
+    );
+    render(<App />);
+    await waitForPanes();
+
+    const showBookmarks = screen.getByRole('button', { name: 'Show bookmarks' });
+    await user.click(showBookmarks);
+    expect(await screen.findByText('Bookmarks')).toBeInTheDocument();
+    expect(searchPrompts).toHaveBeenLastCalledWith('', true, true);
+    expect(showBookmarks).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Remove bookmark' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    searchPrompts.mockResolvedValue([]);
+    await user.click(showBookmarks);
+    await user.click(showBookmarks);
+    expect(await screen.findByText('No bookmarks found.')).toBeInTheDocument();
   });
 
   it('deletes saved chats only after confirmation and refreshes the list', async () => {

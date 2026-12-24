@@ -16,7 +16,7 @@ import {
   PopoverContent,
   showConfirmDialog,
 } from '@pixpilot/shadcn-ui';
-import { History, Search, Star } from 'lucide-react';
+import { Bookmark, History, Search } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { chatTitle, openableConversations, searchTerms } from './search-text';
 import { SearchResultList } from './SearchResultList';
@@ -42,7 +42,7 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
   const [error, setError] = useState(false);
   const [actionError, setActionError] = useState('');
   const [all, setAll] = useState(false);
-  const [favorites, setFavorites] = useState(false);
+  const [bookmarks, setBookmarks] = useState(false);
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<SearchEntry | null>(null);
   const [title, setTitle] = useState('');
@@ -63,7 +63,7 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
     let cancelled = false;
     const timeout = window.setTimeout(
       () => {
-        appApi.invoke.searchPrompts(query, all, favorites).then(
+        appApi.invoke.searchPrompts(query, all, bookmarks).then(
           (entries) => {
             if (!cancelled) {
               setResults(entries);
@@ -88,7 +88,7 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [open, query, recent, all, favorites, revision]);
+  }, [open, query, recent, all, bookmarks, revision]);
 
   const openConversations = useCallback(
     (conversations: readonly SearchConversation[]) => {
@@ -127,12 +127,12 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
   const updateChat = async (
     entry: SearchEntry,
     newTitle?: string,
-    favorite?: boolean,
+    bookmarked?: boolean,
   ) => {
     setSaving(true);
     setActionError('');
     try {
-      await appApi.invoke.searchUpdateChat(entry.id, newTitle, favorite);
+      await appApi.invoke.searchUpdateChat(entry.id, newTitle, bookmarked);
       setRevision((value) => value + 1);
       setEditing(null);
     } catch (reason) {
@@ -176,15 +176,15 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
   } else if (resultsQuery === null || !loaded) {
     message = 'Loading saved prompts…';
   } else if (loaded && results.length === 0) {
-    if (favorites) {
-      message = 'No favorites found.';
+    if (bookmarks) {
+      message = 'No bookmarks found.';
     } else {
       message = recent ? 'No saved prompts yet.' : 'No saved prompts found.';
     }
   }
 
   let listHeading = 'Recent chats';
-  if (favorites) listHeading = 'Favorites';
+  if (bookmarks) listHeading = 'Bookmarks';
   else if (all) listHeading = 'All chats';
 
   return (
@@ -211,18 +211,18 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
             />
             <Button
               type="button"
-              variant={all && !favorites ? 'secondary' : 'ghost'}
+              variant={all && !bookmarks ? 'secondary' : 'ghost'}
               size="icon-sm"
               aria-label="Show all history"
-              aria-pressed={all && !favorites}
+              aria-pressed={all && !bookmarks}
               onClick={() => {
-                if (!all || favorites || query !== '') {
+                if (!all || bookmarks || query !== '') {
                   setResults([]);
                   setResultsQuery(null);
                 }
                 setQuery('');
                 setAll(true);
-                setFavorites(false);
+                setBookmarks(false);
                 setOpen(true);
               }}
             >
@@ -230,21 +230,21 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
             </Button>
             <Button
               type="button"
-              variant={favorites ? 'secondary' : 'ghost'}
+              variant={bookmarks ? 'secondary' : 'ghost'}
               size="icon-sm"
-              aria-label="Show favorites"
-              aria-pressed={favorites}
+              aria-label="Show bookmarks"
+              aria-pressed={bookmarks}
               onClick={() => {
                 setResults([]);
                 setResultsQuery(null);
-                setFavorites((value) => !value);
+                setBookmarks((value) => !value);
                 setQuery('');
                 setAll(true);
                 setOpen(true);
               }}
             >
-              <Star
-                className={favorites ? 'size-4 fill-current text-amber-500' : 'size-4'}
+              <Bookmark
+                className={bookmarks ? 'size-4 fill-current text-amber-500' : 'size-4'}
               />
             </Button>
           </div>
@@ -283,7 +283,7 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
           )}
           {!error && results.length > 0 && (
             <SearchResultList
-              key={JSON.stringify([query, all, favorites])}
+              key={JSON.stringify([query, all, bookmarks])}
               entries={results}
               terms={terms}
               websites={websites}
@@ -293,8 +293,8 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
               onHover={setActiveIndex}
               onOpen={openConversations}
               saving={saving}
-              onFavorite={(item) => {
-                void updateChat(item, undefined, !item.favorite);
+              onBookmark={(item) => {
+                void updateChat(item, undefined, !item.bookmarked);
               }}
               onEdit={(item) => {
                 setEditing(item);

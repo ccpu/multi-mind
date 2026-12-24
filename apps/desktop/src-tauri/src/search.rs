@@ -49,7 +49,7 @@ pub struct SearchEntry {
     /// A page title captured on one of the chat's conversations, or empty.
     title: String,
     custom_title: bool,
-    favorite: bool,
+    bookmarked: bool,
     /// The first prompt sent in the chat.
     prompt: String,
     /// A later prompt that matches the search better than the first one.
@@ -72,7 +72,7 @@ struct History {
     /// Each chat's title, by position in `chats`.
     titles: Vec<String>,
     custom_titles: Vec<bool>,
-    favorites: Vec<bool>,
+    bookmarks: Vec<bool>,
 }
 
 /// A prompt as copied between databases, without its row IDs.
@@ -81,7 +81,7 @@ struct StoredPrompt {
     created_at: String,
     conversations: Vec<StoredConversation>,
     custom_title: Option<String>,
-    favorite: bool,
+    bookmarked: bool,
 }
 
 struct StoredConversation {
@@ -260,7 +260,7 @@ impl SearchStore {
         &self,
         id: i64,
         title: Option<String>,
-        favorite: Option<bool>,
+        bookmarked: Option<bool>,
     ) -> Result<(), String> {
         let mut database = self.0.lock().map_err(|error| error.to_string())?;
         let history = load_history(&database.connection)?;
@@ -293,11 +293,11 @@ impl SearchStore {
                     )
                     .map_err(|e| e.to_string())?;
             }
-            if let Some(favorite) = favorite {
+            if let Some(bookmarked) = bookmarked {
                 transaction
                     .execute(
                         "UPDATE chat_metadata SET favorite = ?2 WHERE prompt_id = ?1",
-                        params![prompt_id, favorite],
+                        params![prompt_id, bookmarked],
                     )
                     .map_err(|e| e.to_string())?;
             }
@@ -314,7 +314,7 @@ impl SearchStore {
         &self,
         query: &str,
         all: bool,
-        favorites: bool,
+        bookmarks: bool,
     ) -> Result<Vec<SearchEntry>, String> {
         let database = self.0.lock().map_err(|error| error.to_string())?;
         let connection = &database.connection;
@@ -322,8 +322,8 @@ impl SearchStore {
         let terms = search_terms(query);
         if terms.is_empty() {
             return (0..history.chats.len())
-                .filter(|&index| !favorites || history.favorites[index])
-                .take(if all || favorites {
+                .filter(|&index| !bookmarks || history.bookmarks[index])
+                .take(if all || bookmarks {
                     usize::MAX
                 } else {
                     RECENT_LIMIT
@@ -353,7 +353,7 @@ impl SearchStore {
         let phrase = normalize(query);
         let mut ranked = Vec::new();
         for (index, chat) in history.chats.iter().enumerate() {
-            if favorites && !history.favorites[index] {
+            if bookmarks && !history.bookmarks[index] {
                 continue;
             }
             let conversations = chat
@@ -389,7 +389,7 @@ impl SearchStore {
             let matched_prompt = best.map(|position| std::mem::take(&mut prompts[position]));
             let first = prompts.swap_remove(0);
             ranked.push((order, history.entry(index, first, matched_prompt)));
-            if !all && !favorites && ranked.len() == CANDIDATE_LIMIT {
+            if !all && !bookmarks && ranked.len() == CANDIDATE_LIMIT {
                 break;
             }
         }
@@ -397,7 +397,7 @@ impl SearchStore {
         ranked.sort_by_key(|(order, _)| Reverse(*order));
         Ok(ranked
             .into_iter()
-            .take(if all || favorites {
+            .take(if all || bookmarks {
                 usize::MAX
             } else {
                 RESULT_LIMIT
@@ -415,7 +415,7 @@ impl History {
             id: self.prompts[chat[0]].0,
             title: self.titles[index].clone(),
             custom_title: self.custom_titles[index],
-            favorite: self.favorites[index],
+            bookmarked: self.bookmarks[index],
             prompt,
             matched_prompt,
             updated_at: self.prompts[latest].1.clone(),
@@ -446,6 +446,7 @@ fn initialize(connection: &mut Connection) -> Result<(), String> {
             CREATE TABLE IF NOT EXISTS chat_metadata (
                 prompt_id INTEGER PRIMARY KEY REFERENCES prompts (id) ON DELETE CASCADE,
                 custom_title TEXT,
+                -- Holds bookmarks. Keep the name: databases merged from elsewhere use it too.
                 favorite INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS prompts_by_age ON prompts (created_at DESC, id DESC);
@@ -655,10 +656,10 @@ fn load_history(connection: &Connection) -> Result<History, String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?
         .into_iter()
-        .map(|(id, title, favorite)| (id, (title, favorite)))
+        .map(|(id, title, bookmarked)| (id, (title, bookmarked)))
         .collect::<HashMap<_, _>>();
     let mut custom_titles = Vec::new();
-    let mut favorites = Vec::new();
+    let mut bookmarks = Vec::new();
     for (index, chat) in chats.iter().enumerate() {
         let items = chat
             .iter()
@@ -669,7 +670,7 @@ fn load_history(connection: &Connection) -> Result<History, String> {
             titles[index] = title.clone();
         }
         custom_titles.push(custom.is_some());
-        favorites.push(items.iter().any(|(_, favorite)| *favorite));
+        bookmarks.push(items.iter().any(|(_, bookmarked)| *bookmarked));
     }
     Ok(History {
         prompts,
@@ -677,7 +678,7 @@ fn load_history(connection: &Connection) -> Result<History, String> {
         chats,
         titles,
         custom_titles,
-        favorites,
+        bookmarks,
     })
 }
 
@@ -836,7 +837,7 @@ fn read_history(connection: &Connection) -> Result<Vec<StoredPrompt>, String> {
                         created_at: row.get(2)?,
                         conversations: Vec::new(),
                         custom_title: None,
-                        favorite: false,
+                        bookmarked: false,
                     },
                 ))
             })
@@ -863,10 +864,10 @@ fn read_history(connection: &Connection) -> Result<Vec<StoredPrompt>, String> {
                 })
                 .map_err(|e| e.to_string())?;
             for row in rows {
-                let (id, title, favorite) = row.map_err(|e| e.to_string())?;
+                let (id, title, bookmarked) = row.map_err(|e| e.to_string())?;
                 if let Some(&position) = positions.get(&id) {
                     history[position].custom_title = title;
-                    history[position].favorite = favorite;
+                    history[position].bookmarked = bookmarked;
                 }
             }
         }
@@ -954,7 +955,7 @@ fn read_legacy(connection: &Connection) -> Result<Vec<StoredPrompt>, String> {
                     created_at: conversation.created_at.clone(),
                     conversations: vec![conversation],
                     custom_title: None,
-                    favorite: false,
+                    bookmarked: false,
                 });
             }
         }
@@ -978,8 +979,8 @@ fn insert_history(connection: &Connection, history: &[StoredPrompt]) -> Result<(
         add_prompt
             .execute(params![prompt_id, stored.prompt, stored.created_at])
             .map_err(|error| error.to_string())?;
-        if stored.custom_title.is_some() || stored.favorite {
-            connection.execute("INSERT INTO chat_metadata (prompt_id, custom_title, favorite) VALUES (?1, ?2, ?3)", params![prompt_id, stored.custom_title, stored.favorite]).map_err(|e| e.to_string())?;
+        if stored.custom_title.is_some() || stored.bookmarked {
+            connection.execute("INSERT INTO chat_metadata (prompt_id, custom_title, favorite) VALUES (?1, ?2, ?3)", params![prompt_id, stored.custom_title, stored.bookmarked]).map_err(|e| e.to_string())?;
         }
         for conversation in &stored.conversations {
             add_conversation
@@ -1074,11 +1075,11 @@ pub async fn search_prompts(
     store: State<'_, SearchStore>,
     query: String,
     all: Option<bool>,
-    favorites: Option<bool>,
+    bookmarks: Option<bool>,
 ) -> Result<Vec<SearchEntry>, String> {
     store
         .run(move |store| {
-            store.search_options(&query, all.unwrap_or(false), favorites.unwrap_or(false))
+            store.search_options(&query, all.unwrap_or(false), bookmarks.unwrap_or(false))
         })
         .await
 }
@@ -1088,10 +1089,10 @@ pub async fn search_update_chat(
     store: State<'_, SearchStore>,
     id: i64,
     title: Option<String>,
-    favorite: Option<bool>,
+    bookmarked: Option<bool>,
 ) -> Result<(), String> {
     store
-        .run(move |store| store.update_chat(id, title, favorite))
+        .run(move |store| store.update_chat(id, title, bookmarked))
         .await
 }
 
@@ -1162,7 +1163,7 @@ mod tests {
             &[("claude", "Other", "https://example.com/2")],
         );
         store
-            .update_chat(first, Some("Favorite".into()), Some(true))
+            .update_chat(first, Some("Bookmarked".into()), Some(true))
             .unwrap();
 
         store.delete_chat(followup).unwrap();
@@ -1237,7 +1238,7 @@ mod tests {
     }
 
     #[test]
-    fn favorites_and_custom_titles_survive_updates_and_filter_all_history() {
+    fn bookmarks_and_custom_titles_survive_updates_and_filter_all_history() {
         let store = memory_store();
         let first = save(
             &store,
@@ -1260,10 +1261,10 @@ mod tests {
         }
         assert_eq!(store.search("").unwrap().len(), 20);
         assert_eq!(store.search_options("", true, false).unwrap().len(), 26);
-        let favorites = store.search_options("", false, true).unwrap();
-        assert_eq!(favorites.len(), 1);
-        assert_eq!(favorites[0].title, "My title");
-        assert!(favorites[0].custom_title && favorites[0].favorite);
+        let bookmarks = store.search_options("", false, true).unwrap();
+        assert_eq!(bookmarks.len(), 1);
+        assert_eq!(bookmarks[0].title, "My title");
+        assert!(bookmarks[0].custom_title && bookmarks[0].bookmarked);
         assert_eq!(
             store.search_options("my title", false, true).unwrap().len(),
             1
@@ -1271,6 +1272,30 @@ mod tests {
         store.update_chat(first, None, Some(false)).unwrap();
         assert!(store.search_options("", false, true).unwrap().is_empty());
         assert!(store.update_chat(first, Some("  ".into()), None).is_err());
+    }
+
+    #[test]
+    fn chats_stored_as_favorites_are_read_as_bookmarked() {
+        let store = memory_store();
+        let marked = save(&store, "marked", &[]);
+        save(&store, "plain", &[]);
+        store
+            .0
+            .lock()
+            .unwrap()
+            .connection
+            .execute(
+                "INSERT INTO chat_metadata (prompt_id, favorite) VALUES (?1, 1)",
+                params![marked],
+            )
+            .unwrap();
+
+        let bookmarks = store.search_options("", false, true).unwrap();
+        assert_eq!(prompts(&bookmarks), ["marked"]);
+        assert_eq!(
+            serde_json::to_value(&bookmarks[0]).unwrap()["bookmarked"],
+            true
+        );
     }
 
     #[test]
@@ -1584,7 +1609,7 @@ mod tests {
         let merged = store.search("Target prompt").unwrap();
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].title, "Saved target");
-        assert!(merged[0].favorite);
+        assert!(merged[0].bookmarked);
         assert_eq!(merged[0].conversations[0].url, "https://claude.ai/chat/1");
         store.add_prompt("After move").unwrap();
         drop(store);

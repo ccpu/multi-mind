@@ -24,7 +24,7 @@ describe('search result list', () => {
       updatedAt: '',
       conversations: [],
     }));
-    const onFavorite = vi.fn();
+    const onBookmark = vi.fn();
     const props = {
       entries,
       terms: [],
@@ -35,7 +35,7 @@ describe('search result list', () => {
       saving: false,
       onHover: vi.fn(),
       onOpen: vi.fn(),
-      onFavorite,
+      onBookmark,
       onEdit: vi.fn(),
       onDelete: vi.fn(),
     };
@@ -57,8 +57,8 @@ describe('search result list', () => {
     scroll.scrollTop = options.top!;
     fireEvent.scroll(scroll);
     expect(await screen.findByText('Chat 99')).toBeInTheDocument();
-    const favoriteButtons = screen.getAllByRole('button', { name: 'Add to favorites' });
-    await userEvent.click(favoriteButtons[favoriteButtons.length - 1]!);
-    expect(onFavorite).toHaveBeenCalledWith(entries[99]);
+    const bookmarkButtons = screen.getAllByRole('button', { name: 'Add bookmark' });
+    await userEvent.click(bookmarkButtons[bookmarkButtons.length - 1]!);
+    expect(onBookmark).toHaveBeenCalledWith(entries[99]);
   });
 });

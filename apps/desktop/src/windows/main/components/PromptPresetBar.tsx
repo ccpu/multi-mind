@@ -47,7 +47,7 @@ const ROW_BUTTON_CLASS =
 
 /**
  * How far the pointer has to travel before pressing a badge counts as dragging
- * it rather than clicking its tick or its name.
+ * it rather than clicking it.
  */
 const DRAG_DISTANCE = 4;
 

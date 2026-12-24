@@ -2,7 +2,7 @@ import type { WebsiteInfo } from '@internal/multi-mind';
 import type { SearchConversation, SearchEntry } from '@internal/tauri-api';
 import { cn } from '@pixpilot/shadcn';
 import { Button } from '@pixpilot/shadcn-ui';
-import { Pencil, Star, Trash2 } from 'lucide-react';
+import { Bookmark, Pencil, Trash2 } from 'lucide-react';
 import { Fragment } from 'react';
 import {
   chatTitle,
@@ -22,7 +22,7 @@ interface SearchResultItemProps {
   saving: boolean;
   onHover: () => void;
   onOpen: (conversations: readonly SearchConversation[]) => void;
-  onFavorite: (entry: SearchEntry) => void;
+  onBookmark: (entry: SearchEntry) => void;
   onEdit: (entry: SearchEntry) => void;
   onDelete: (entry: SearchEntry) => void;
 }
@@ -69,7 +69,7 @@ export function SearchResultItem({
   saving,
   onHover,
   onOpen,
-  onFavorite,
+  onBookmark,
   onEdit,
   onDelete,
 }: SearchResultItemProps) {
@@ -159,13 +159,16 @@ export function SearchResultItem({
               variant="ghost"
               size="icon-sm"
               disabled={saving}
-              aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
-              aria-pressed={Boolean(entry.favorite)}
+              aria-label={entry.bookmarked ? 'Remove bookmark' : 'Add bookmark'}
+              aria-pressed={Boolean(entry.bookmarked)}
               className="mb-0"
-              onClick={() => onFavorite(entry)}
+              onClick={() => onBookmark(entry)}
             >
-              <Star
-                className={cn('size-4', entry.favorite && 'fill-current text-amber-500')}
+              <Bookmark
+                className={cn(
+                  'size-4',
+                  entry.bookmarked && 'fill-current text-amber-500',
+                )}
               />
             </Button>
             <Button

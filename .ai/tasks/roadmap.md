@@ -9,3 +9,9 @@ Build order across features. Next task = first unticked line.
 - [ ] [conversation/run-engine](001-conversation/003-run-engine.md)
 - [ ] [conversation/start-a-conversation](001-conversation/004-start-a-conversation.md)
 - [ ] [conversation/transcript-and-pauses](001-conversation/005-transcript-and-pauses.md)
+
+## Phase 2: Bookmarks
+
+- [x] [bookmarks/rename-to-bookmark](002-bookmarks/001-rename-to-bookmark.md) · checks pending
+- [ ] [bookmarks/bookmark-open-chats](002-bookmarks/002-bookmark-open-chats.md)
+- [ ] [live-checks/app](live-checks/app.md) · you do this
