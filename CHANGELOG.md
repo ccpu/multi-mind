@@ -1,3 +1,10 @@
+# [1.21.0](https://github.com/ccpu/multi-mind/compare/v1.20.0...v1.21.0) (2026-12-24)
+
+
+### Features
+
+* **desktop:** rename favorites to bookmarks and tick presets by click ([25934a0](https://github.com/ccpu/multi-mind/commit/25934a0fa94f3aadbbeb4c5a54fdf945f65717fc))
+
 # [1.20.0](https://github.com/ccpu/multi-mind/compare/v1.19.0...v1.20.0) (2026-11-13)
 
 
