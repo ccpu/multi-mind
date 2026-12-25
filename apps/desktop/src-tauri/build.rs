@@ -25,6 +25,8 @@ fn main() {
             "search_prompts",
             "search_update_chat",
             "search_delete_chat",
+            "search_find_open_chat",
+            "search_bookmark_open_chat",
             "get_guest_config",
             "guest_sync",
             "guest_set_visible",

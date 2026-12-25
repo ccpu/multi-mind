@@ -1,6 +1,30 @@
-# Bookmarks in the search list
+# Bookmarks in the toolbar and search list
 
 [← Bookmarks](../README.md)
+
+## Bookmark the open chats
+
+Bookmarks what the open browsers show right now, as one chat. Clicking again removes the bookmark.
+
+```yaml
+who: anyone
+page: main window
+needs: a chat open in at least one browser
+steps:
+  - click: Bookmark this chat
+see: the button turns into an amber bookmark with a tick
+```
+
+## Show only bookmarks in a search
+
+```yaml
+who: anyone
+page: main window
+steps:
+  - type: a word, in the search box
+  - click: Bookmarked only, at the top right of the list
+see: only bookmarked chats holding that word
+```
 
 ## Bookmark a saved chat
 

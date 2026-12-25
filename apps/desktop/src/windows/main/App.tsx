@@ -1,4 +1,9 @@
-import type { GuestConfig, GuestPromptError, PromptPreset } from '@internal/multi-mind';
+import type {
+  GuestConfig,
+  GuestPageReport,
+  GuestPromptError,
+  PromptPreset,
+} from '@internal/multi-mind';
 import type { SearchConversation } from '@internal/tauri-api';
 import type { PromptEditorHandle } from './types/prompt-editor';
 import {
@@ -25,6 +30,7 @@ import { useAppSettings } from './hooks/useAppSettings';
 import { useDownloadToasts } from './hooks/useDownloadToasts';
 import { useGuestMessages } from './hooks/useGuestMessages';
 import { useGuestPanes } from './hooks/useGuestPanes';
+import { useOpenChatBookmark } from './hooks/useOpenChatBookmark';
 import { useOverlayPresence } from './hooks/useOverlayPresence';
 import { useSearchHistory } from './hooks/useSearchHistory';
 import { useSplitLayout } from './hooks/useSplitLayout';
@@ -119,6 +125,14 @@ function App() {
   const collapsePrompt = useCallback(() => setCollapsed(true), []);
 
   const { recordPrompt, reportPage, stopTracking } = useSearchHistory();
+  const { openChat, reportOpenPage } = useOpenChatBookmark(activeWebsites);
+  const handlePageReported = useCallback(
+    (websiteId: string, page: GuestPageReport) => {
+      reportPage(websiteId, page);
+      reportOpenPage(websiteId, page);
+    },
+    [reportOpenPage, reportPage],
+  );
   const handlePromptError = useCallback(
     (websiteId: string, error: GuestPromptError) => {
       if (attemptsRef.current.get(websiteId) === error.attemptId) {
@@ -138,7 +152,7 @@ function App() {
   useGuestMessages({
     boundsOf,
     onClicked: collapsePrompt,
-    onPageReported: reportPage,
+    onPageReported: handlePageReported,
     onResponseReported: reportResponse,
     onPromptError: handlePromptError,
   });
@@ -409,6 +423,7 @@ function App() {
         websites={menuWebsites}
         allWebsites={settings.websites}
         activeWebsites={settings.activeWebsites}
+        openChat={openChat}
         onReload={handleReload}
         onResetLayout={resetLayout}
         onToggleWebsite={toggleWebsite}

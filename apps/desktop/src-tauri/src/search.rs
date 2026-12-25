@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use rusqlite::{params, Connection, OpenFlags};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 use url::Url;
 
@@ -59,6 +59,23 @@ pub struct SearchEntry {
     /// `YYYY-MM-DD HH:MM:SS`.
     updated_at: String,
     conversations: Vec<SearchConversation>,
+}
+
+/// A chat page open in one of the browsers.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPage {
+    website_id: String,
+    title: String,
+    url: String,
+}
+
+/// The saved chat that a set of open pages belongs to.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct OpenChat {
+    /// The first prompt's row ID.
+    id: i64,
+    bookmarked: bool,
 }
 
 /// Every saved prompt, oldest first and without its text, grouped into chats.
@@ -208,10 +225,7 @@ impl SearchStore {
     }
 
     fn update_conversation(&self, id: i64, title: &str, url: &str) -> Result<(), String> {
-        let parsed = Url::parse(url).map_err(|error| error.to_string())?;
-        if !matches!(parsed.scheme(), "http" | "https") {
-            return Err("Only HTTP or HTTPS conversation URLs can be saved.".into());
-        }
+        require_http(url)?;
         self.0
             .lock()
             .map_err(|error| error.to_string())?
@@ -305,6 +319,74 @@ impl SearchStore {
         transaction.commit().map_err(|error| error.to_string())
     }
 
+    /// The latest saved chat holding every one of the pages.
+    fn find_open_chat(&self, pages: &[OpenPage]) -> Result<Option<OpenChat>, String> {
+        let database = self.0.lock().map_err(|error| error.to_string())?;
+        let history = load_history(&database.connection)?;
+        Ok(history.chat_of(pages).map(|index| OpenChat {
+            id: history.prompts[history.chats[index][0]].0,
+            bookmarked: history.bookmarks[index],
+        }))
+    }
+
+    /// Bookmarks the chat the pages belong to. Pages that no saved chat holds
+    /// are saved as one with an empty prompt, which later prompts sent in the
+    /// same conversations join.
+    fn bookmark_open_chat(&self, pages: &[OpenPage]) -> Result<(), String> {
+        if pages.is_empty() {
+            return Err("No chat is open.".into());
+        }
+        for page in pages {
+            require_http(&page.url)?;
+        }
+        let mut database = self.0.lock().map_err(|error| error.to_string())?;
+        let transaction = database
+            .connection
+            .transaction()
+            .map_err(|error| error.to_string())?;
+        let history = load_history(&transaction)?;
+        let prompt_ids = if let Some(index) = history.chat_of(pages) {
+            history.chats[index]
+                .iter()
+                .map(|&position| history.prompts[position].0)
+                .collect()
+        } else {
+            let prompt_id = next_id(&transaction, "prompts")?;
+            transaction
+                .execute(
+                    "INSERT INTO prompts (id, prompt) VALUES (?1, '')",
+                    params![prompt_id],
+                )
+                .map_err(|error| error.to_string())?;
+            for page in pages {
+                transaction
+                    .execute(
+                        "INSERT INTO conversations (id, prompt_id, website_id, title, url)
+                         VALUES (?1, ?2, ?3, ?4, ?5)",
+                        params![
+                            next_id(&transaction, "conversations")?,
+                            prompt_id,
+                            page.website_id,
+                            page.title,
+                            page.url,
+                        ],
+                    )
+                    .map_err(|error| error.to_string())?;
+            }
+            vec![prompt_id]
+        };
+        for prompt_id in prompt_ids {
+            transaction
+                .execute(
+                    "INSERT INTO chat_metadata (prompt_id, favorite) VALUES (?1, 1)
+                     ON CONFLICT (prompt_id) DO UPDATE SET favorite = 1",
+                    params![prompt_id],
+                )
+                .map_err(|error| error.to_string())?;
+        }
+        transaction.commit().map_err(|error| error.to_string())
+    }
+
     #[cfg(test)]
     fn search(&self, query: &str) -> Result<Vec<SearchEntry>, String> {
         self.search_options(query, false, false)
@@ -329,8 +411,14 @@ impl SearchStore {
                     RECENT_LIMIT
                 })
                 .map(|index| {
-                    let first = history.prompts[history.chats[index][0]].0;
-                    Ok(history.entry(index, prompt_text(connection, first)?, None))
+                    let mut first = String::new();
+                    for &position in &history.chats[index] {
+                        first = prompt_text(connection, history.prompts[position].0)?;
+                        if !first.is_empty() {
+                            break;
+                        }
+                    }
+                    Ok(history.entry(index, first, None))
                 })
                 .collect();
         }
@@ -385,9 +473,11 @@ impl SearchStore {
                 .iter()
                 .map(|&position| prompt_text(connection, history.prompts[position].0))
                 .collect::<Result<Vec<_>, _>>()?;
+            // Bookmarking open pages saves them without a prompt.
+            prompts.retain(|prompt| !prompt.is_empty());
             let (order, best) = rank(&prompts, &titles, &phrase, &terms);
             let matched_prompt = best.map(|position| std::mem::take(&mut prompts[position]));
-            let first = prompts.swap_remove(0);
+            let first = prompts.into_iter().next().unwrap_or_default();
             ranked.push((order, history.entry(index, first, matched_prompt)));
             if !all && !bookmarks && ranked.len() == CANDIDATE_LIMIT {
                 break;
@@ -408,6 +498,21 @@ impl SearchStore {
 }
 
 impl History {
+    /// The latest chat whose conversations include every one of the pages.
+    fn chat_of(&self, pages: &[OpenPage]) -> Option<usize> {
+        if pages.is_empty() {
+            return None;
+        }
+        self.chats.iter().position(|chat| {
+            let conversations = latest_conversations(chat, &self.conversations);
+            pages.iter().all(|page| {
+                conversations.iter().any(|conversation| {
+                    conversation.website_id == page.website_id && conversation.url == page.url
+                })
+            })
+        })
+    }
+
     fn entry(&self, index: usize, prompt: String, matched_prompt: Option<String>) -> SearchEntry {
         let chat = &self.chats[index];
         let latest = chat[chat.len() - 1];
@@ -421,6 +526,15 @@ impl History {
             updated_at: self.prompts[latest].1.clone(),
             conversations: latest_conversations(chat, &self.conversations),
         }
+    }
+}
+
+fn require_http(url: &str) -> Result<(), String> {
+    let parsed = Url::parse(url).map_err(|error| error.to_string())?;
+    if matches!(parsed.scheme(), "http" | "https") {
+        Ok(())
+    } else {
+        Err("Only HTTP or HTTPS conversation URLs can be saved.".into())
     }
 }
 
@@ -1097,6 +1211,24 @@ pub async fn search_update_chat(
 }
 
 #[tauri::command]
+pub async fn search_find_open_chat(
+    store: State<'_, SearchStore>,
+    pages: Vec<OpenPage>,
+) -> Result<Option<OpenChat>, String> {
+    store.run(move |store| store.find_open_chat(&pages)).await
+}
+
+#[tauri::command]
+pub async fn search_bookmark_open_chat(
+    store: State<'_, SearchStore>,
+    pages: Vec<OpenPage>,
+) -> Result<(), String> {
+    store
+        .run(move |store| store.bookmark_open_chat(&pages))
+        .await
+}
+
+#[tauri::command]
 pub async fn search_delete_chat(store: State<'_, SearchStore>, id: i64) -> Result<(), String> {
     store.run(move |store| store.delete_chat(id)).await
 }
@@ -1296,6 +1428,92 @@ mod tests {
             serde_json::to_value(&bookmarks[0]).unwrap()["bookmarked"],
             true
         );
+    }
+
+    fn open_pages(pages: &[(&str, &str, &str)]) -> Vec<OpenPage> {
+        pages
+            .iter()
+            .map(|(website_id, title, url)| OpenPage {
+                website_id: (*website_id).into(),
+                title: (*title).into(),
+                url: (*url).into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bookmarking_open_pages_marks_the_chat_already_saved_with_them() {
+        let store = memory_store();
+        let claude = ("claude", "Turbo", "https://claude.ai/chat/1");
+        let chatgpt = ("chatgpt", "Turbo", "https://chatgpt.com/c/9");
+        let first = save(&store, "first", &[claude, chatgpt]);
+        save(&store, "followup", &[claude, chatgpt]);
+        let pages = open_pages(&[claude, chatgpt]);
+        assert_eq!(
+            store.find_open_chat(&pages).unwrap(),
+            Some(OpenChat {
+                id: first,
+                bookmarked: false
+            })
+        );
+
+        store.bookmark_open_chat(&pages).unwrap();
+        assert!(store.find_open_chat(&pages).unwrap().unwrap().bookmarked);
+        assert_eq!(store.search("").unwrap().len(), 1);
+
+        store.update_chat(first, None, Some(false)).unwrap();
+        assert!(!store.find_open_chat(&pages).unwrap().unwrap().bookmarked);
+    }
+
+    #[test]
+    fn bookmarking_unknown_open_pages_saves_one_chat_that_later_prompts_join() {
+        let store = memory_store();
+        let claude = ("claude", "Turbo caching", "https://claude.ai/chat/1");
+        let chatgpt = ("chatgpt", "ChatGPT", "https://chatgpt.com/c/9");
+        let pages = open_pages(&[claude, chatgpt]);
+        assert_eq!(store.find_open_chat(&pages).unwrap(), None);
+
+        store.bookmark_open_chat(&pages).unwrap();
+        store.bookmark_open_chat(&pages).unwrap();
+        let bookmarks = store.search_options("", false, true).unwrap();
+        assert_eq!(prompts(&bookmarks), [""]);
+        assert_eq!(bookmarks[0].conversations.len(), 2);
+        let found = store.search_options("caching", false, true).unwrap();
+        assert_eq!(prompts(&found), [""]);
+
+        save(&store, "How do I cache?", &[claude, chatgpt]);
+        for query in ["", "cache", "caching"] {
+            let joined = store.search_options(query, false, true).unwrap();
+            assert_eq!(prompts(&joined), ["How do I cache?"], "query {query:?}");
+            assert_eq!(joined[0].matched_prompt, None);
+        }
+    }
+
+    #[test]
+    fn open_pages_sharing_only_one_address_with_a_chat_are_another_chat() {
+        let store = memory_store();
+        let grok = ("grok", "", "https://x.com/i/grok");
+        save(
+            &store,
+            "first chat",
+            &[grok, ("claude", "", "https://claude.ai/chat/1")],
+        );
+        let pages = open_pages(&[grok, ("claude", "", "https://claude.ai/chat/2")]);
+        assert_eq!(store.find_open_chat(&pages).unwrap(), None);
+
+        store.bookmark_open_chat(&pages).unwrap();
+        assert_eq!(store.search("").unwrap().len(), 2);
+        assert_eq!(store.search_options("", false, true).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rejects_open_pages_that_cannot_be_reopened() {
+        let store = memory_store();
+        assert!(store.bookmark_open_chat(&[]).is_err());
+        assert_eq!(store.find_open_chat(&[]).unwrap(), None);
+        let pages = open_pages(&[("claude", "", "about:blank")]);
+        assert!(store.bookmark_open_chat(&pages).is_err());
+        assert!(store.search("").unwrap().is_empty());
     }
 
     #[test]

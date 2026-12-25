@@ -1,12 +1,13 @@
 import type { WebsiteInfo } from '@internal/multi-mind';
 import type { SearchConversation } from '@internal/tauri-api';
+import type { OpenChatBookmark } from '../hooks/useOpenChatBookmark';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@pixpilot/shadcn';
-import { Button, ToggleButton } from '@pixpilot/shadcn-ui';
+import { ToggleButton } from '@pixpilot/shadcn-ui';
 import {
   Columns3,
   Copy,
@@ -16,6 +17,8 @@ import {
   Settings,
 } from 'lucide-react';
 import { SearchHistory } from './search/SearchHistory';
+import { ToolbarIconButton } from './ToolbarIconButton';
+import { ToolbarLabelButton } from './ToolbarLabelButton';
 
 interface MenuBarProps {
   /** The sites enabled in the settings window, in the order set there. */
@@ -24,6 +27,8 @@ interface MenuBarProps {
   allWebsites: readonly WebsiteInfo[];
   /** Ids of the sites whose browser is open. */
   activeWebsites: readonly string[];
+  /** The chats open in those browsers, for bookmarking them. */
+  openChat: OpenChatBookmark;
   onReload: () => void;
   onResetLayout: () => void;
   onToggleWebsite: (websiteId: string) => void;
@@ -46,6 +51,7 @@ export function MenuBar({
   websites,
   allWebsites,
   activeWebsites,
+  openChat,
   onReload,
   onResetLayout,
   onToggleWebsite,
@@ -55,14 +61,17 @@ export function MenuBar({
   onOpenConversations,
 }: MenuBarProps) {
   return (
-    <header className="grid h-10 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b bg-background px-2 select-none">
+    <header
+      onPointerEnter={openChat.refresh}
+      className="grid h-10 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,20rem)_minmax(max-content,1fr)] items-center gap-2 border-b bg-background px-2 select-none"
+    >
       <div className="flex min-w-0 items-center gap-1">
         {/* `modal={false}` so closing the menu does not fight the settings dialog for focus. */}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="More options">
+            <ToolbarIconButton aria-label="More options">
               <EllipsisVertical />
-            </Button>
+            </ToolbarIconButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-48">
             <DropdownMenuItem onSelect={onOpenSettings}>
@@ -76,21 +85,24 @@ export function MenuBar({
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <Button variant="ghost" size="sm" onClick={onNewWindow}>
-          <Copy />
-          New Window
-        </Button>
-        <Button variant="ghost" size="sm" onClick={onResetLayout}>
-          <Columns3 />
-          Reset Layout
-        </Button>
-        <Button variant="ghost" size="sm" onClick={onReload}>
-          <MessageCircle />
-          New Chat
-        </Button>
+        <ToolbarLabelButton icon={<Copy />} label="New Window" onClick={onNewWindow} />
+        <ToolbarLabelButton
+          icon={<Columns3 />}
+          label="Reset Layout"
+          onClick={onResetLayout}
+        />
+        <ToolbarLabelButton
+          icon={<MessageCircle />}
+          label="New Chat"
+          onClick={onReload}
+        />
       </div>
 
-      <SearchHistory websites={allWebsites} onOpenConversations={onOpenConversations} />
+      <SearchHistory
+        websites={allWebsites}
+        openChat={openChat}
+        onOpenConversations={onOpenConversations}
+      />
 
       <div className="flex min-w-0 items-center justify-end gap-1">
         {websites.map((website) => {

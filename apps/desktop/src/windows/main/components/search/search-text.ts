@@ -36,6 +36,19 @@ export function openableConversations(
   );
 }
 
+/** The providers of a chat, as `claude, chatgpt`. */
+export function providerNames(
+  entry: SearchEntry,
+  websites: readonly WebsiteInfo[],
+): string {
+  return entry.conversations
+    .map(({ websiteId }) => {
+      const name = websites.find((website) => website.id === websiteId)?.name ?? '';
+      return name === '' ? websiteId : name;
+    })
+    .join(', ');
+}
+
 /** Text to match literally inside a regular expression. */
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');

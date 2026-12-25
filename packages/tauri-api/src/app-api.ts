@@ -31,7 +31,9 @@ import {
 import {
   searchAddConversation,
   searchAddPrompt,
+  searchBookmarkOpenChat,
   searchDeleteChat,
+  searchFindOpenChat,
   searchPrompts,
   searchUpdateChat,
   searchUpdateConversation,
@@ -62,6 +64,8 @@ export const appApi = {
     searchAddPrompt,
     searchAddConversation,
     searchDeleteChat,
+    searchFindOpenChat,
+    searchBookmarkOpenChat,
     searchUpdateConversation,
     searchUpdateChat,
     searchPrompts,

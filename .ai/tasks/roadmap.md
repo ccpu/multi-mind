@@ -13,5 +13,5 @@ Build order across features. Next task = first unticked line.
 ## Phase 2: Bookmarks
 
 - [x] [bookmarks/rename-to-bookmark](002-bookmarks/001-rename-to-bookmark.md) · checks pending
-- [ ] [bookmarks/bookmark-open-chats](002-bookmarks/002-bookmark-open-chats.md)
+- [x] [bookmarks/bookmark-open-chats](002-bookmarks/002-bookmark-open-chats.md) · checks pending
 - [ ] [live-checks/app](live-checks/app.md) · you do this

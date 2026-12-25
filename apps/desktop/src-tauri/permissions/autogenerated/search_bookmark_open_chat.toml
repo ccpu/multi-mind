@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-search-bookmark-open-chat"
+description = "Enables the search_bookmark_open_chat command without any pre-configured scope."
+commands.allow = ["search_bookmark_open_chat"]
+
+[[permission]]
+identifier = "deny-search-bookmark-open-chat"
+description = "Denies the search_bookmark_open_chat command without any pre-configured scope."
+commands.deny = ["search_bookmark_open_chat"]

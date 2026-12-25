@@ -3,7 +3,7 @@ import type {
   BrowserPromptRequest,
   GuestMessageEvent,
 } from '@internal/multi-mind';
-import type { GuestPane, SearchEntry } from '@internal/tauri-api';
+import type { GuestPane, OpenPage, SearchEntry } from '@internal/tauri-api';
 import {
   createPromptPreset,
   DEFAULT_SETTINGS,
@@ -33,6 +33,14 @@ const searchUpdateConversation =
 const searchPrompts =
   vi.fn<(query: string, all: boolean, bookmarks: boolean) => Promise<SearchEntry[]>>();
 const searchDeleteChat = vi.fn<(id: number) => Promise<void>>();
+const searchUpdateChat =
+  vi.fn<(id: number, title?: string, bookmarked?: boolean) => Promise<void>>();
+const searchFindOpenChat =
+  vi.fn<
+    (pages: readonly OpenPage[]) => Promise<{ id: number; bookmarked: boolean } | null>
+  >();
+const searchBookmarkOpenChat = vi.fn<(pages: readonly OpenPage[]) => Promise<void>>();
+const guestUrl = vi.fn<(websiteId: string) => Promise<string>>();
 const settingsListeners = new Set<(settings: AppSettings) => void>();
 const guestListeners = new Set<(event: GuestMessageEvent) => void>();
 
@@ -58,6 +66,11 @@ vi.mock('@internal/tauri-api', () => ({
       searchPrompts: async (query: string, all: boolean, bookmarks: boolean) =>
         searchPrompts(query, all, bookmarks),
       searchDeleteChat: async (id: number) => searchDeleteChat(id),
+      searchUpdateChat: async (id: number, title?: string, bookmarked?: boolean) =>
+        searchUpdateChat(id, title, bookmarked),
+      searchFindOpenChat: async (pages: readonly OpenPage[]) => searchFindOpenChat(pages),
+      searchBookmarkOpenChat: async (pages: readonly OpenPage[]) =>
+        searchBookmarkOpenChat(pages),
     },
     events: {
       onSettingsChanged: (callback: (settings: AppSettings) => void) => {
@@ -80,7 +93,7 @@ vi.mock('@internal/tauri-api', () => ({
       cancelPrompt: vi.fn(),
       navigate: async (websiteId: string, url: string) => guestNavigate(websiteId, url),
       reload: async () => undefined,
-      url: async () => 'https://claude.ai/new',
+      url: async (websiteId: string) => guestUrl(websiteId),
       cookies: async () => [],
       deleteCookies: async () => undefined,
       openDevtools: async () => undefined,
@@ -142,6 +155,12 @@ beforeEach(() => {
   searchUpdateConversation.mockResolvedValue(undefined);
   searchPrompts.mockResolvedValue([]);
   searchDeleteChat.mockResolvedValue(undefined);
+  searchUpdateChat.mockResolvedValue(undefined);
+  searchFindOpenChat.mockResolvedValue(null);
+  searchBookmarkOpenChat.mockResolvedValue(undefined);
+  guestUrl.mockImplementation(
+    async (websiteId) => DEFAULT_WEBSITES.find((site) => site.id === websiteId)!.url,
+  );
 });
 
 describe('main window', () => {
@@ -989,6 +1008,135 @@ describe('main window', () => {
     await user.click(showBookmarks);
     await user.click(showBookmarks);
     expect(await screen.findByText('No bookmarks found.')).toBeInTheDocument();
+  });
+
+  it('filters a search to bookmarks from the list itself, keeping the words typed', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitForPanes();
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Search saved prompts' }),
+      'cache',
+    );
+    expect(await screen.findByText('Search results')).toBeInTheDocument();
+    const filter = screen.getByRole('button', { name: 'Bookmarked only' });
+    expect(filter).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(filter);
+    await waitFor(() =>
+      expect(searchPrompts).toHaveBeenLastCalledWith('cache', false, true),
+    );
+    expect(await screen.findByText('No bookmarks found.')).toBeInTheDocument();
+
+    // Still there with nothing found, or the filter could not be taken off.
+    await user.click(screen.getByRole('button', { name: 'Bookmarked only' }));
+    await waitFor(() =>
+      expect(searchPrompts).toHaveBeenLastCalledWith('cache', false, false),
+    );
+  });
+
+  it('names the icon-only toolbar buttons in a tooltip', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitForPanes();
+
+    for (const name of ['More options', 'Show all history', 'Show bookmarks']) {
+      await user.hover(screen.getByRole('button', { name }));
+      expect(await screen.findByRole('tooltip', { name })).toBeInTheDocument();
+    }
+  });
+
+  describe('bookmark this chat', () => {
+    const chatUrl = 'https://claude.ai/chat/1';
+
+    function openSites(...activeWebsites: string[]) {
+      settingsGet.mockResolvedValue(stub({ promptEditor: 'plain', activeWebsites }));
+    }
+
+    function reportPage(websiteId: string, url: string, title: string) {
+      guestListeners.forEach((listener) =>
+        listener({ websiteId, message: `__page__${JSON.stringify({ url, title })}` }),
+      );
+    }
+
+    const button = () => screen.getByRole('button', { name: 'Bookmark this chat' });
+
+    it('is disabled while no browser is open or only start pages are', async () => {
+      render(<App />);
+      await waitForPanes();
+      expect(button()).toBeDisabled();
+
+      broadcast(
+        stub({ promptEditor: 'plain', activeWebsites: ['claude', 'chatgpt', 'gemini'] }),
+      );
+      await waitFor(() => expect(guestUrl).toHaveBeenCalledWith('gemini'));
+      expect(button()).toBeDisabled();
+      expect(searchFindOpenChat).not.toHaveBeenCalled();
+    });
+
+    it('bookmarks the open chats without the start pages, then removes it again', async () => {
+      const user = userEvent.setup();
+      openSites('claude', 'chatgpt');
+      guestUrl.mockImplementation(async (websiteId) =>
+        websiteId === 'claude' ? chatUrl : 'https://chatgpt.com/',
+      );
+      let bookmarked = false;
+      searchFindOpenChat.mockImplementation(async () =>
+        bookmarked ? { id: 5, bookmarked } : null,
+      );
+      searchBookmarkOpenChat.mockImplementation(async () => {
+        bookmarked = true;
+      });
+      searchUpdateChat.mockImplementation(async () => {
+        bookmarked = false;
+      });
+      render(<App />);
+      await waitForPanes();
+      reportPage('claude', chatUrl, 'Turbo caching');
+      await waitFor(() => expect(button()).toBeEnabled());
+      expect(button()).toHaveAttribute('aria-pressed', 'false');
+
+      await user.click(button());
+      expect(searchBookmarkOpenChat).toHaveBeenCalledExactlyOnceWith([
+        { websiteId: 'claude', title: 'Turbo caching', url: chatUrl },
+      ]);
+      await waitFor(() => expect(button()).toHaveAttribute('aria-pressed', 'true'));
+
+      await user.click(button());
+      expect(searchUpdateChat).toHaveBeenCalledExactlyOnceWith(5, undefined, false);
+      await waitFor(() => expect(button()).toHaveAttribute('aria-pressed', 'false'));
+    });
+
+    it('notices a chat the site opened without reporting it once the toolbar is reached', async () => {
+      const user = userEvent.setup();
+      openSites('claude');
+      render(<App />);
+      await waitForPanes();
+      await waitFor(() => expect(guestUrl).toHaveBeenCalled());
+      expect(button()).toBeDisabled();
+
+      guestUrl.mockResolvedValue(chatUrl);
+      await user.hover(screen.getByRole('banner'));
+      await waitFor(() => expect(button()).toBeEnabled());
+    });
+
+    it('says so when the bookmark could not be saved', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const user = userEvent.setup();
+      openSites('claude');
+      guestUrl.mockResolvedValue(chatUrl);
+      searchBookmarkOpenChat.mockRejectedValue(new Error('disk full'));
+      render(<App />);
+      await waitForPanes();
+      await waitFor(() => expect(button()).toBeEnabled());
+
+      await user.click(button());
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Could not save changes. Try again.',
+      );
+      expect(button()).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 
   it('deletes saved chats only after confirmation and refreshes the list', async () => {

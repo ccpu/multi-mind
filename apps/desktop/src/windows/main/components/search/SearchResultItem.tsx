@@ -10,6 +10,7 @@ import {
   highlightParts,
   openableConversations,
   promptSnippet,
+  providerNames,
 } from './search-text';
 
 interface SearchResultItemProps {
@@ -75,6 +76,8 @@ export function SearchResultItem({
 }: SearchResultItemProps) {
   const openable = openableConversations(entry, websites);
   const title = chatTitle(entry, websites);
+  // A chat bookmarked from its open pages has no prompt until one is sent in it.
+  const text = entry.prompt || (title === '' ? providerNames(entry, websites) : '');
   const age = formatAge(entry.updatedAt);
 
   return (
@@ -95,14 +98,16 @@ export function SearchResultItem({
               <Highlighted text={title} terms={terms} />
             </span>
           )}
-          <span
-            className={cn(
-              'line-clamp-2 wrap-break-word',
-              title === '' ? 'text-sm' : 'text-xs text-muted-foreground',
-            )}
-          >
-            <Highlighted text={promptSnippet(entry.prompt, terms)} terms={terms} />
-          </span>
+          {text !== '' && (
+            <span
+              className={cn(
+                'line-clamp-2 wrap-break-word',
+                title === '' ? 'text-sm' : 'text-xs text-muted-foreground',
+              )}
+            >
+              <Highlighted text={promptSnippet(text, terms)} terms={terms} />
+            </span>
+          )}
           {entry.matchedPrompt !== undefined && (
             <span className="mt-0.5 line-clamp-1 text-xs wrap-break-word text-muted-foreground">
               {'↳ '}

@@ -22,6 +22,8 @@
     "allow-search-prompts",
     "allow-search-update-chat",
     "allow-search-delete-chat",
+    "allow-search-find-open-chat",
+    "allow-search-bookmark-open-chat",
     "allow-get-guest-config",
     "allow-guest-sync",
     "allow-guest-set-visible",

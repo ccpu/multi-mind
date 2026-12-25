@@ -1,6 +1,7 @@
 import type { WebsiteInfo } from '@internal/multi-mind';
 import type { SearchConversation, SearchEntry } from '@internal/tauri-api';
 import type { KeyboardEvent } from 'react';
+import type { OpenChatBookmark } from '../../hooks/useOpenChatBookmark';
 import { appApi } from '@internal/tauri-api';
 import {
   Button,
@@ -18,13 +19,21 @@ import {
 } from '@pixpilot/shadcn-ui';
 import { Bookmark, History, Search } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { chatTitle, openableConversations, searchTerms } from './search-text';
+import { ToolbarIconButton } from '../ToolbarIconButton';
+import { OpenChatBookmarkButton } from './OpenChatBookmarkButton';
+import {
+  chatTitle,
+  openableConversations,
+  providerNames,
+  searchTerms,
+} from './search-text';
 import { SearchResultList } from './SearchResultList';
 
 const SEARCH_DELAY_MS = 200;
 
 interface SearchHistoryProps {
   websites: readonly WebsiteInfo[];
+  openChat: OpenChatBookmark;
   onOpenConversations: (conversations: readonly SearchConversation[]) => void;
 }
 
@@ -33,7 +42,11 @@ interface SearchHistoryProps {
  * recent ones; typing narrows them to chats holding every word, in one of
  * their prompts or in the title or address of one of their conversations.
  */
-export function SearchHistory({ websites, onOpenConversations }: SearchHistoryProps) {
+export function SearchHistory({
+  websites,
+  openChat,
+  onOpenConversations,
+}: SearchHistoryProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [results, setResults] = useState<SearchEntry[]>([]);
@@ -135,6 +148,7 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
       await appApi.invoke.searchUpdateChat(entry.id, newTitle, bookmarked);
       setRevision((value) => value + 1);
       setEditing(null);
+      openChat.refresh();
     } catch (reason) {
       console.error('Failed to update saved chat:', reason);
       setActionError('Could not save changes. Try again.');
@@ -160,6 +174,7 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
       setActiveIndex(0);
       setKeyboardTarget(null);
       setRevision((value) => value + 1);
+      openChat.refresh();
     } catch (reason) {
       console.error('Failed to delete saved chat:', reason);
       setActionError('Could not delete the saved chat. Try again.');
@@ -167,6 +182,24 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
     } finally {
       setSaving(false);
     }
+  };
+
+  const toggleOpenChat = async () => {
+    setActionError('');
+    try {
+      await openChat.toggle();
+      setRevision((value) => value + 1);
+    } catch (reason) {
+      console.error('Failed to bookmark the open chats:', reason);
+      setActionError('Could not save changes. Try again.');
+      setOpen(true);
+    }
+  };
+
+  const filterBookmarks = (value: boolean) => {
+    setResults([]);
+    setResultsQuery(null);
+    setBookmarks(value);
   };
 
   const loaded = resultsQuery === query;
@@ -183,18 +216,18 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
     }
   }
 
+  /** A closed list keeps its filter, but the toolbar shows only what is on screen. */
+  const showingBookmarks = open && bookmarks;
   let listHeading = 'Recent chats';
   if (bookmarks) listHeading = 'Bookmarks';
+  else if (!recent) listHeading = 'Search results';
   else if (all) listHeading = 'All chats';
 
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverAnchor asChild>
-          <div
-            ref={anchorRef}
-            className="relative flex w-72 min-w-40 shrink items-center gap-1"
-          >
+          <div ref={anchorRef} className="relative flex min-w-0 items-center gap-1">
             <Search className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               aria-label="Search saved prompts"
@@ -209,10 +242,8 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
               placeholder="Search prompts…"
               className="h-8 min-w-0 pl-8"
             />
-            <Button
-              type="button"
+            <ToolbarIconButton
               variant={all && !bookmarks ? 'secondary' : 'ghost'}
-              size="icon-sm"
               aria-label="Show all history"
               aria-pressed={all && !bookmarks}
               onClick={() => {
@@ -227,26 +258,30 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
               }}
             >
               <History className="size-4" />
-            </Button>
-            <Button
-              type="button"
-              variant={bookmarks ? 'secondary' : 'ghost'}
-              size="icon-sm"
+            </ToolbarIconButton>
+            <OpenChatBookmarkButton
+              openChat={openChat}
+              onToggle={() => {
+                void toggleOpenChat();
+              }}
+            />
+            <ToolbarIconButton
+              variant={showingBookmarks ? 'secondary' : 'ghost'}
               aria-label="Show bookmarks"
-              aria-pressed={bookmarks}
+              aria-pressed={showingBookmarks}
               onClick={() => {
-                setResults([]);
-                setResultsQuery(null);
-                setBookmarks((value) => !value);
+                filterBookmarks(!showingBookmarks);
                 setQuery('');
                 setAll(true);
                 setOpen(true);
               }}
             >
               <Bookmark
-                className={bookmarks ? 'size-4 fill-current text-amber-500' : 'size-4'}
+                className={
+                  showingBookmarks ? 'size-4 fill-current text-amber-500' : 'size-4'
+                }
               />
-            </Button>
+            </ToolbarIconButton>
           </div>
         </PopoverAnchor>
         <PopoverContent
@@ -260,6 +295,19 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
             }
           }}
         >
+          <div className="flex items-center justify-between gap-2 pt-1 pr-1 pb-1 pl-3">
+            <p className="text-xs font-medium text-muted-foreground">{listHeading}</p>
+            <Button
+              type="button"
+              variant={bookmarks ? 'secondary' : 'ghost'}
+              size="xs"
+              aria-pressed={bookmarks}
+              onClick={() => filterBookmarks(!bookmarks)}
+            >
+              <Bookmark className={bookmarks ? 'fill-current text-amber-500' : ''} />
+              Bookmarked only
+            </Button>
+          </div>
           {actionError !== '' && (
             <p role="alert" className="p-3 text-sm text-destructive">
               {actionError}
@@ -274,11 +322,6 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
               }
             >
               {message}
-            </p>
-          )}
-          {!error && recent && results.length > 0 && (
-            <p className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-              {listHeading}
             </p>
           )}
           {!error && results.length > 0 && (
@@ -298,7 +341,11 @@ export function SearchHistory({ websites, onOpenConversations }: SearchHistoryPr
               }}
               onEdit={(item) => {
                 setEditing(item);
-                setTitle(chatTitle(item, websites) || item.prompt);
+                setTitle(
+                  chatTitle(item, websites) ||
+                    item.prompt ||
+                    providerNames(item, websites),
+                );
                 setActionError('');
               }}
               onDelete={(item) => {

@@ -8,6 +8,42 @@ import { SearchResultList } from '../src/windows/main/components/search/SearchRe
 afterEach(() => vi.restoreAllMocks());
 
 describe('search result list', () => {
+  it('names a chat without a prompt by its title, or else by its providers', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(340);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(384);
+    const chat = (id: number, title: string): SearchEntry => ({
+      id,
+      title,
+      bookmarked: true,
+      prompt: '',
+      updatedAt: '',
+      conversations: ['claude', 'chatgpt'].map((websiteId, index) => ({
+        id: id * 10 + index,
+        websiteId,
+        title,
+        url: `https://example.com/${id}`,
+      })),
+    });
+    render(
+      <SearchResultList
+        entries={[chat(1, 'Turbo caching - Claude'), chat(2, 'Claude')]}
+        terms={[]}
+        websites={DEFAULT_WEBSITES}
+        listId="history"
+        activeIndex={0}
+        keyboardTarget={null}
+        saving={false}
+        onHover={vi.fn()}
+        onOpen={vi.fn()}
+        onBookmark={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Turbo caching' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'claude, chatgpt' })).toBeInTheDocument();
+  });
+
   it('renders only nearby rows and retains actions after scrolling to a keyboard selection', async () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
       this: HTMLElement,

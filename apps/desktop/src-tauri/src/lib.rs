@@ -54,6 +54,8 @@ pub fn run() {
             search::search_prompts,
             search::search_update_chat,
             search::search_delete_chat,
+            search::search_find_open_chat,
+            search::search_bookmark_open_chat,
             guest::get_guest_config,
             guest::guest_sync,
             guest::guest_set_visible,

@@ -16,6 +16,8 @@ How to use it: [search guide](ui-guide/search.md).
 - Each chat in the search list has a bookmark icon too, which adds or removes its bookmark.
 - Removing a bookmark never deletes the chat; it stays in the search history.
 - Opening a bookmark reopens its chat in every browser it was saved from.
+- **Bookmarked only**, at the top right of the search list, narrows the list to bookmarks and keeps the words typed in the search box.
+- A chat bookmarked before any prompt was sent from the app is listed by its page title, or by its provider names.
 
 ## Bookmark the open chats
 
@@ -30,7 +32,8 @@ flowchart TD
 ```
 
 - Works for any open chat, including one typed straight into the site or opened from its sidebar, which the search history does not know yet.
-- A start page is the site's own address with no chat in it, such as `https://claude.ai/new`. With no browser showing a chat, the button is disabled.
+- A start page is the site's own address with no chat in it, such as `https://claude.ai/new`. With no browser showing a chat, the button is disabled. Sign-in pages do not count as chats either.
+- Other pages of a site, such as its settings, cannot be told from a chat and can be bookmarked.
 
 ## Decisions
 

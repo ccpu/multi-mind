@@ -1,6 +1,6 @@
 # Bookmark the open chats
 
-**Feature: [bookmarks](README.md)** · Status: todo · Depends on: [rename-to-bookmark](001-rename-to-bookmark.md)
+**Feature: [bookmarks](README.md)** · Status: done, checks pending · Depends on: [rename-to-bookmark](001-rename-to-bookmark.md)
 
 **Docs:** [bookmark the open chats](../../../docs/002-bookmarks/README.md#bookmark-the-open-chats)
 
@@ -26,15 +26,28 @@ The flow is drawn in the [doc](../../../docs/002-bookmarks/README.md#bookmark-th
 
 ## Done when
 
-- [ ] unit (Rust): bookmarking known addresses marks the existing chat; unknown ones create one bookmarked chat with a conversation per page; pressing twice creates no duplicate; a later prompt with the same addresses joins it.
-- [ ] unit (Rust): two different chats sharing one provider's address but not another's stay separate.
-- [ ] unit: the button is disabled with no browser open or only start pages, skips start pages, keeps an address that differs only by query, and shows as bookmarked only while the open chats are bookmarked.
-- [ ] unit: a chat with no prompt text shows its title, or its provider names.
-- [ ] unit: `pnpm --filter @app/desktop test`, `rust:test`, `rust:lint` and typecheck pass.
-- [ ] live: open a chat from Claude's own sidebar and one from ChatGPT's, press the button, start a New Chat, then open the bookmark → both chats are back.
-- [ ] live: at 930 px wide, no toolbar items overlap.
+- [x] unit (Rust): bookmarking known addresses marks the existing chat; unknown ones create one bookmarked chat with a conversation per page; pressing twice creates no duplicate; a later prompt with the same addresses joins it.
+- [x] unit (Rust): two different chats sharing one provider's address but not another's stay separate.
+- [x] unit: the button is disabled with no browser open or only start pages, skips start pages, keeps an address that differs only by query, and shows as bookmarked only while the open chats are bookmarked.
+- [x] unit: a chat with no prompt text shows its title, or its provider names.
+- [x] unit: `pnpm --filter @app/desktop test`, `rust:test`, `rust:lint` and typecheck pass.
+- [ ] live ([live-checks/app](../live-checks/app.md#bookmark-the-open-chats)): open a chat from Claude's own sidebar and one from ChatGPT's, press the button, start a New Chat, then open the bookmark → both chats are back.
+- [x] live: at 930 px wide, no toolbar items overlap.
 - [ ] live: the bookmark is still listed after an app restart.
 
 ## Open questions
 
 - None.
+
+## Report
+
+- **Changes beyond the task file**
+  - The search list has a **Bookmarked only** filter, and its heading now also shows while searching or when nothing is found.
+  - The icon-only toolbar buttons have tooltips. Below 1024 px wide, **New Window**, **Reset Layout** and **New Chat** show only their icons, which fixes the overlap.
+  - **Show bookmarks** always opens the bookmarks when the list is closed; it used to switch the filter off if it was still on.
+  - Sign-in pages are skipped like start pages.
+  - The button's state is also refreshed when the pointer enters the toolbar and when an answer completes, since a site can change chats without a page report.
+- **Unverified**
+  - The interface, including the 930 px check, was tried in a browser with a stand-in backend, not in the desktop app.
+- **Needs you**
+  - Run the checks in [live-checks/app](../live-checks/app.md#bookmark-the-open-chats).
