@@ -1,3 +1,10 @@
+# [1.22.0](https://github.com/ccpu/multi-mind/compare/v1.21.0...v1.22.0) (2026-12-25)
+
+
+### Features
+
+* **open-chat-bookmark:** implement bookmarking for open chats ([62518bb](https://github.com/ccpu/multi-mind/commit/62518bb5971626da7eeb1e2dfdf2cfa98511cfb4))
+
 # [1.21.0](https://github.com/ccpu/multi-mind/compare/v1.20.0...v1.21.0) (2026-12-24)
 
 
