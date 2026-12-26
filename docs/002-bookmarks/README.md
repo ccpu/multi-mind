@@ -17,6 +17,7 @@ How to use it: [search guide](ui-guide/search.md).
 - Removing a bookmark never deletes the chat; it stays in the search history.
 - Opening a bookmark reopens its chat in every browser it was saved from.
 - **Bookmarked only**, at the top right of the search list, narrows the list to bookmarks and keeps the words typed in the search box.
+- Selecting the search box always shows the unfiltered list; only **Show bookmarks** and **Bookmarked only** filter it.
 - A chat bookmarked before any prompt was sent from the app is listed by its page title, or by its provider names.
 
 ## Bookmark the open chats

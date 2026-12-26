@@ -136,7 +136,7 @@ document.querySelector('#send').onclick = () => {
       const targets = await fetch(`${endpoint}/json/list`)
         .then((response) => response.json())
         .catch(() => []);
-      host = targets.find((target) => target.url === 'http://localhost:13222/');
+      host = targets.find((target) => target.url === 'http://localhost:13224/');
       if (!host) await delay(500);
     }
     assert.ok(host, 'Start the native app with the test debug port first.');

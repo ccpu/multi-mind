@@ -1036,6 +1036,34 @@ describe('main window', () => {
     );
   });
 
+  it('drops the bookmark filter when the search box is selected', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await waitForPanes();
+
+    const input = screen.getByRole('textbox', { name: 'Search saved prompts' });
+    const showBookmarks = screen.getByRole('button', { name: 'Show bookmarks' });
+
+    // With the bookmarks still on screen.
+    await user.click(showBookmarks);
+    expect(await screen.findByText('No bookmarks found.')).toBeInTheDocument();
+    await user.click(input);
+    expect(await screen.findByText('No saved prompts yet.')).toBeInTheDocument();
+    expect(searchPrompts).toHaveBeenLastCalledWith('', true, false);
+    expect(showBookmarks).toHaveAttribute('aria-pressed', 'false');
+
+    // And after the list was closed, filtered from its own button.
+    await user.click(screen.getByRole('button', { name: 'Bookmarked only' }));
+    expect(await screen.findByText('No bookmarks found.')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(screen.queryByText('No bookmarks found.')).not.toBeInTheDocument(),
+    );
+    await user.click(input);
+    expect(await screen.findByText('No saved prompts yet.')).toBeInTheDocument();
+    expect(searchPrompts).toHaveBeenLastCalledWith('', true, false);
+  });
+
   it('names the icon-only toolbar buttons in a tooltip', async () => {
     const user = userEvent.setup();
     render(<App />);

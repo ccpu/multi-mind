@@ -184,6 +184,18 @@ export function SearchHistory({
     }
   };
 
+  const filterBookmarks = (value: boolean) => {
+    setResults([]);
+    setResultsQuery(null);
+    setBookmarks(value);
+  };
+
+  /** The filter belongs to the bookmark buttons; the search box always drops it. */
+  const openUnfiltered = () => {
+    if (bookmarks) filterBookmarks(false);
+    setOpen(true);
+  };
+
   const toggleOpenChat = async () => {
     setActionError('');
     try {
@@ -192,14 +204,9 @@ export function SearchHistory({
     } catch (reason) {
       console.error('Failed to bookmark the open chats:', reason);
       setActionError('Could not save changes. Try again.');
-      setOpen(true);
+      if (open) return;
+      openUnfiltered();
     }
-  };
-
-  const filterBookmarks = (value: boolean) => {
-    setResults([]);
-    setResultsQuery(null);
-    setBookmarks(value);
   };
 
   const loaded = resultsQuery === query;
@@ -216,7 +223,7 @@ export function SearchHistory({
     }
   }
 
-  /** A closed list keeps its filter, but the toolbar shows only what is on screen. */
+  /** Closing leaves the filter for the next opening to set, so it counts only while open. */
   const showingBookmarks = open && bookmarks;
   let listHeading = 'Recent chats';
   if (bookmarks) listHeading = 'Bookmarks';
@@ -237,7 +244,7 @@ export function SearchHistory({
                 setError(false);
                 setOpen(true);
               }}
-              onFocus={() => setOpen(true)}
+              onFocus={openUnfiltered}
               onKeyDown={handleKeyDown}
               placeholder="Search prompts…"
               className="h-8 min-w-0 pl-8"

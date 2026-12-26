@@ -23,7 +23,7 @@ import { PromptPresetForm } from './PromptPresetForm';
  */
 function pillClass(checked: boolean): string {
   return cn(
-    'flex h-6 shrink-0 items-center gap-1.5 rounded-md border pr-1 pl-2 text-xs',
+    'relative flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 text-xs',
     checked
       ? 'border-secondary bg-secondary text-secondary-foreground'
       : 'text-muted-foreground',
@@ -109,7 +109,7 @@ export function PromptPresetBadge({
               pillClass(!preset.sendImmediately && checked),
               'group/badge cursor-pointer',
               overridden && 'opacity-50',
-              isDragging && 'relative z-10 cursor-grabbing shadow-md',
+              isDragging && 'z-10 cursor-grabbing shadow-md',
             )}
           >
             {preset.sendImmediately ? (
@@ -150,13 +150,16 @@ export function PromptPresetBadge({
             >
               {label}
             </span>
-            {/* Faded rather than unmounted, so hovering does not resize the pill. */}
+            {/*
+              Laid over the end of the label, so it takes no room of its own. Its
+              solid background hides the text under it.
+            */}
             <PopoverTrigger asChild>
               <button
                 type="button"
                 aria-label={`Edit ${label}`}
                 title={`Edit ${label}`}
-                className="flex size-4 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover/badge:opacity-100 hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100"
+                className="absolute inset-y-0 right-0 flex w-5 items-center justify-center rounded-r-md bg-background text-muted-foreground opacity-0 group-hover/badge:opacity-100 hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100"
               >
                 <Settings className="size-3" />
               </button>
@@ -191,7 +194,6 @@ export function PromptPresetBadgeGhost({
       <span className="size-3.5" />
       <span className="max-w-40 truncate">{promptPresetLabel(preset)}</span>
       {used && <span className="size-3" />}
-      <span className="size-4" />
     </span>
   );
 }
