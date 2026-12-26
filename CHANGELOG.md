@@ -1,3 +1,10 @@
+## [1.22.1](https://github.com/ccpu/multi-mind/compare/v1.22.0...v1.22.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **search:** update bookmark filtering behavior ([5030439](https://github.com/ccpu/multi-mind/commit/503043984e02b0081165f349f8f31d8affc7e04f))
+
 # [1.22.0](https://github.com/ccpu/multi-mind/compare/v1.21.0...v1.22.0) (2026-12-25)
 
 
